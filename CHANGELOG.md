@@ -4,6 +4,7 @@ All notable changes to this repository are recorded here in [Keep a Changelog](h
 
 ## [Unreleased]
 
+- free-data-bridge (beta): run FMP-based price skills unchanged on free data. `run_with_free_data.py` answers FMP requests from a local data pack and, with `--source yahoo`, downloads missing or stale daily prices and profiles from Yahoo Finance, and `--source tradestation` reads daily bars read-only through a local TradeStation data tool with Yahoo as fallback; `tv_pack.py` converts TradingView connector output (economic calendar, screener universe, short histories) into the pack. Fundamentals, earnings, 13F and COT endpoints have no free equivalent, return 404 and are listed in a stderr summary. Register metadata, bilingual docs, catalog rows and a package.
 - downtrend-duration-analyzer: apply peak and trough windows independently, require enough history for both and display both values in the HTML report. Earlier analyses with differing windows must be rerun; regenerating HTML cannot correct their data (#956).
 - exit-manager: add offline long-position exit-rule evaluation with finite-value and quantity validation, batch input errors, stop/target/trailing/timeout/regime/cooldown rules, and no broker execution. Register metadata, bilingual guides, navigator snapshot, package, and input regression tests (#948).
 

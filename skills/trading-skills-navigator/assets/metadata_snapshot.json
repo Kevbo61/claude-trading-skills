@@ -500,6 +500,36 @@
       "timeframe": "event-driven"
     },
     {
+      "category": "meta",
+      "difficulty": "intermediate",
+      "display_name": "Free Data Bridge",
+      "id": "free-data-bridge",
+      "integrations": [
+        {
+          "id": "yfinance",
+          "requirement": "required",
+          "type": "market_data"
+        },
+        {
+          "id": "alternate_market_data",
+          "requirement": "optional",
+          "type": "broker"
+        },
+        {
+          "id": "prices_json",
+          "requirement": "optional",
+          "type": "local_file"
+        }
+      ],
+      "operational_role": {
+        "rationale": "Runs other FMP-based skills unchanged on free Yahoo Finance and TradingView data.",
+        "type": "standalone"
+      },
+      "status": "beta",
+      "summary": "Run FMP-based price skills on free Yahoo Finance and TradingView data instead of a paid FMP key.",
+      "timeframe": "daily"
+    },
+    {
       "category": "market-regime",
       "difficulty": "intermediate",
       "display_name": "FTD Detector",

@@ -318,6 +318,7 @@ portfolio パックには、仮説エクスポート時に必要な `edge-candid
 | **Dual Axis Skill Reviewer** (`dual-axis-skill-reviewer`) | Review skills in any project using a dual-axis method: (1) deterministic code-based checks (structure, scripts, tests, execution safety) and (2) LLM deep review findings. | `local_calculation` — | workflow_step | production |
 | **Earnings Calendar** (`earnings-calendar`) | This skill retrieves upcoming earnings announcements for US stocks using the Financial Modeling Prep (FMP) API. | `fmp` **required** | standalone | production |
 | **Economic Calendar Fetcher** (`economic-calendar-fetcher`) | Fetch upcoming economic events and data releases using FMP API. | `fmp` **required** | standalone | production |
+| **Free Data Bridge** (`free-data-bridge`) | Run FMP-based price skills on free Yahoo Finance and TradingView data instead of a paid FMP key. | `yfinance` **required**, `alternate_market_data` optional, `prices_json` optional | standalone | beta |
 | **FXMacroData Calendar** (`fxmacrodata-calendar`) | Fetch official-source macro release-calendar events using FXMacroData for trade planning and event-risk filters. | `fxmacrodata` optional | standalone | beta |
 | **Skill Designer** (`skill-designer`) | Design new Claude skills from structured idea specifications. | `local_calculation` — | internal_component | production |
 | **Skill Idea Miner** (`skill-idea-miner`) | Mine Claude Code session logs for skill idea candidates. | `local_calculation` — | internal_component | production |
@@ -368,6 +369,11 @@ Core + Satellite の主導線は上記の「おすすめの始め方」にまと
 
 ### スキル品質・自動化
 
+- **無料データブリッジ** (`free-data-bridge`)
+  - FMPを使う価格系スキル（FTD Detector、VCP Screener、Market Top Detector、Stockbeeスクリーナーなど）を、変更なしで無料データで実行。
+  - 日足価格と企業プロフィールはYahoo Finance、経済カレンダーと銘柄ユニバースはTradingViewコネクタから取得可能。
+  - ファンダメンタルズ、決算カレンダー、13F、COTデータは無料の代替がなく、欠損として報告。
+  - APIキー不要。
 - **データ品質チェッカー** (`data-quality-checker`)
   - マーケット分析ドキュメントやブログ記事の公開前にデータ品質を検証。
   - 5つのチェックカテゴリ: 価格スケール不整合（ETF vs 先物の桁数ヒント）、商品表記一貫性、日付曜日ミスマッチ（英語+日本語対応）、配分合計エラー（セクション限定）、単位不整合。

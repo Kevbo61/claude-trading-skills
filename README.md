@@ -318,6 +318,7 @@ The detailed catalog below is **auto-generated** from `skills-index.yaml` by `sc
 | **Dual Axis Skill Reviewer** (`dual-axis-skill-reviewer`) | Review skills in any project using a dual-axis method: (1) deterministic code-based checks (structure, scripts, tests, execution safety) and (2) LLM deep review findings. | `local_calculation` — | workflow_step | production |
 | **Earnings Calendar** (`earnings-calendar`) | This skill retrieves upcoming earnings announcements for US stocks using the Financial Modeling Prep (FMP) API. | `fmp` **required** | standalone | production |
 | **Economic Calendar Fetcher** (`economic-calendar-fetcher`) | Fetch upcoming economic events and data releases using FMP API. | `fmp` **required** | standalone | production |
+| **Free Data Bridge** (`free-data-bridge`) | Run FMP-based price skills on free Yahoo Finance and TradingView data instead of a paid FMP key. | `yfinance` **required**, `alternate_market_data` optional, `prices_json` optional | standalone | beta |
 | **FXMacroData Calendar** (`fxmacrodata-calendar`) | Fetch official-source macro release-calendar events using FXMacroData for trade planning and event-risk filters. | `fxmacrodata` optional | standalone | beta |
 | **Skill Designer** (`skill-designer`) | Design new Claude skills from structured idea specifications. | `local_calculation` — | internal_component | production |
 | **Skill Idea Miner** (`skill-idea-miner`) | Mine Claude Code session logs for skill idea candidates. | `local_calculation` — | internal_component | production |
@@ -397,6 +398,11 @@ The main Core + Satellite starting path is described above. The examples below s
 
 ### Skill Quality & Automation
 
+- **Free Data Bridge** (`free-data-bridge`)
+  - Runs FMP-based price skills (FTD Detector, VCP Screener, Market Top Detector, Stockbee screeners and others) unchanged on free data.
+  - Daily prices and profiles come from Yahoo Finance; the economic calendar and stock universes can come from the TradingView connector.
+  - Fundamentals, earnings calendar, 13F and COT data have no free equivalent and are reported as missing.
+  - No API key required.
 - **Data Quality Checker** (`data-quality-checker`)
   - Validates data quality in market analysis documents and blog articles before publication.
   - 5 check categories: price scale inconsistencies (ETF vs futures digit hints), instrument notation consistency, date/weekday mismatches (English + Japanese), allocation total errors (section-limited), and unit mismatches.
