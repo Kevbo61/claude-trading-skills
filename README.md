@@ -318,7 +318,7 @@ The detailed catalog below is **auto-generated** from `skills-index.yaml` by `sc
 | **Dual Axis Skill Reviewer** (`dual-axis-skill-reviewer`) | Review skills in any project using a dual-axis method: (1) deterministic code-based checks (structure, scripts, tests, execution safety) and (2) LLM deep review findings. | `local_calculation` — | workflow_step | production |
 | **Earnings Calendar** (`earnings-calendar`) | This skill retrieves upcoming earnings announcements for US stocks using the Financial Modeling Prep (FMP) API. | `fmp` **required** | standalone | production |
 | **Economic Calendar Fetcher** (`economic-calendar-fetcher`) | Fetch upcoming economic events and data releases using FMP API. | `fmp` **required** | standalone | production |
-| **Free Data Bridge** (`free-data-bridge`) | Run FMP-based price skills on free Yahoo Finance and TradingView data instead of a paid FMP key. | `yfinance` **required**, `prices_json` optional | standalone | beta |
+| **Free Data Bridge** (`free-data-bridge`) | Run FMP-based price skills on free Yahoo Finance and TradingView data instead of a paid FMP key. | `yfinance` **required**, `alternate_market_data` optional, `prices_json` optional | standalone | beta |
 | **FXMacroData Calendar** (`fxmacrodata-calendar`) | Fetch official-source macro release-calendar events using FXMacroData for trade planning and event-risk filters. | `fxmacrodata` optional | standalone | beta |
 | **Skill Designer** (`skill-designer`) | Design new Claude skills from structured idea specifications. | `local_calculation` — | internal_component | production |
 | **Skill Idea Miner** (`skill-idea-miner`) | Mine Claude Code session logs for skill idea candidates. | `local_calculation` — | internal_component | production |

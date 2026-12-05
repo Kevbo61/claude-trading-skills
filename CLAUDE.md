@@ -258,7 +258,7 @@ The table below is **auto-generated** from `skills-index.yaml` by `scripts/gener
 | **FTD Detector** | ✅ Required | ❌ Not used | ❌ Not used | Daily QQQ/SPY OHLCV via FMP |
 | **FXMacroData Calendar** | ❌ Not used | ❌ Not used | ❌ Not used | FXMacroData REST API; public USD calendar rows work without a key |
 | **Finviz Screener** | ❌ Not used | 🟡 Optional | ❌ Not used | FINVIZ Elite API |
-| **Free Data Bridge** | ❌ Not used | ❌ Not used | ❌ Not used | Free Yahoo Finance daily prices and profiles via yfinance; no key; TradingView connector output converted with tv_pack.py (economic calendar, screener universe) |
+| **Free Data Bridge** | ❌ Not used | ❌ Not used | ❌ Not used | Free Yahoo Finance daily prices and profiles via yfinance; no key; Read-only TradeStation daily bars via the user's local tradestation tool; Yahoo fallback; TradingView connector output converted with tv_pack.py (economic calendar, screener universe) |
 | **Futures Position Sizer** | ❌ Not used | ❌ Not used | ❌ Not used | Pure calculation; consumes contrarian-setup-gate's READY_FOR_PLAN report or explicit direction/entry/stop flags; works offline |
 | **IBD Distribution Day Monitor** | ✅ Required | ❌ Not used | ❌ Not used | Financial Modeling Prep API; SPY works on a Basic key, but QQQ history can be refused (HTTP 402/403) and needs a paid FMP plan |
 | **Institutional Flow Tracker** | ✅ Required | ❌ Not used | ❌ Not used | Financial Modeling Prep API; 13F institutional-ownership data needs a paid FMP plan and is empty on a Basic key |

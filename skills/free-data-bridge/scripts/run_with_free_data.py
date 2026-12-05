@@ -113,7 +113,10 @@ class DataPack:
         (self.root / "prices").mkdir(parents=True, exist_ok=True)
         for sym, bars in fetched.items():
             (self.root / "prices" / f"{sym}.json").write_text(
-                json.dumps({"symbol": sym, "source": "yahoo", "bars": bars}), encoding="utf-8"
+                json.dumps(
+                    {"symbol": sym, "source": getattr(self.source, "name", "unknown"), "bars": bars}
+                ),
+                encoding="utf-8",
             )
             if sym != key:
                 self._bars[sym] = bars
@@ -369,19 +372,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--script", required=True, help="Path to the skill's Python script")
     p.add_argument(
         "--source",
-        choices=("pack", "yahoo"),
+        choices=("pack", "yahoo", "tradestation"),
         default="pack",
-        help="pack: only what the pack holds; yahoo: download missing or stale prices",
+        help=(
+            "pack: only what the pack holds; yahoo: download missing or stale prices; "
+            "tradestation: read-only TradeStation bars via your local tool, Yahoo as backup"
+        ),
     )
     p.add_argument("--history-years", type=int, default=3, help="Years of history to download")
     args = p.parse_args(argv)
 
     pack_dir, script = Path(args.pack).resolve(), Path(args.script).resolve()
     source = None
-    if args.source == "yahoo":
+    if args.source in ("yahoo", "tradestation"):
         from yahoo_source import YahooSource
 
         source = YahooSource(years=args.history_years)
+        if args.source == "tradestation":
+            from tradestation_source import TradeStationSource
+
+            source = TradeStationSource(years=args.history_years, fallback=source)
         pack_dir.mkdir(parents=True, exist_ok=True)
     elif not (pack_dir / "prices").is_dir() and not (pack_dir / "econ_calendar.json").exists():
         print(

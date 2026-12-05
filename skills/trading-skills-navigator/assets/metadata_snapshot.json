@@ -511,6 +511,11 @@
           "type": "market_data"
         },
         {
+          "id": "alternate_market_data",
+          "requirement": "optional",
+          "type": "broker"
+        },
+        {
           "id": "prices_json",
           "requirement": "optional",
           "type": "local_file"

@@ -25,6 +25,10 @@ skills:
     type: market_data
     requirement: required
     note: Free Yahoo Finance daily prices and profiles via yfinance; no key
+  - id: alternate_market_data
+    type: broker
+    requirement: optional
+    note: Read-only TradeStation daily bars via the user's local tradestation tool; Yahoo fallback
   - id: prices_json
     type: local_file
     requirement: optional

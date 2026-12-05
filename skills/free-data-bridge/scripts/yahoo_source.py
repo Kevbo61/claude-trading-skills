@@ -85,6 +85,8 @@ def _ticker_frame(frame: Any, symbol: str) -> Any:
 class YahooSource:
     """Downloads daily bars and basic profiles from Yahoo Finance."""
 
+    name = "yahoo"
+
     def __init__(self, years: int = 3):
         self.years = years
         self.downloaded = 0

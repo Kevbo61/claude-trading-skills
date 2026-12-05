@@ -27,6 +27,8 @@ def _bars(last: str) -> list[dict]:
 
 
 class FakeSource:
+    name = "yahoo"
+
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
 
