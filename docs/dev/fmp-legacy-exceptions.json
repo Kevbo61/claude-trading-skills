@@ -91,6 +91,16 @@
       "path": "scripts/provider_contracts.py",
       "line": "\"market-chart\": (\"/api/v3/coins/bitcoin/market_chart\", {\"vs_currency\": \"usd\", \"days\": \"365\"}),",
       "reason": "CoinGecko API version 3, a different provider; fixed keyless global/BTC market_chart probe path, not an FMP legacy request. Refs #332."
+    },
+    {
+      "path": "skills/free-data-bridge/scripts/run_with_free_data.py",
+      "line": "for prefix in (\"stable/\", \"api/v3/\", \"api/v4/\"):",
+      "reason": "Offline router that answers legacy v3 URLs still requested by vendored clients from a local data pack; it never calls FMP."
+    },
+    {
+      "path": "skills/free-data-bridge/scripts/run_with_free_data.py",
+      "line": "if version == \"api/v3\" and head in (\"historical-price-full\", \"historical-price\"):",
+      "reason": "Offline router that answers legacy v3 URLs still requested by vendored clients from a local data pack; it never calls FMP."
     }
   ]
 }

@@ -17,6 +17,7 @@ Run FMP-based skills (FTD Detector, VCP Screener, Market Top Detector, IBD Distr
 
 <span class="badge badge-free">No API</span>
 
+[Download Skill Package (.skill)](https://github.com/tradermonty/claude-trading-skills/raw/main/skill-packages/free-data-bridge.skill){: .btn .btn-primary .fs-5 .mb-4 .mb-md-0 .mr-2 }
 [View Source on GitHub](https://github.com/tradermonty/claude-trading-skills/tree/main/skills/free-data-bridge){: .btn .fs-5 .mb-4 .mb-md-0 }
 
 <details open markdown="block">
@@ -57,7 +58,7 @@ No order is ever placed: the bridge only answers read requests and refuses anyth
 
 ```bash
 python3 skills/free-data-bridge/scripts/run_with_free_data.py --source yahoo --pack market-data \
-     --script skills/ftd-detector/scripts/ftd_detector.py -- --output-dir reports/
+     --script skills/ftd-detector/scripts/ftd_detector.py
 ```
 
 ---
@@ -72,9 +73,9 @@ python3 skills/free-data-bridge/scripts/run_with_free_data.py --source yahoo --p
 4. Run the target skill through the bridge:
    ```bash
    python3 skills/free-data-bridge/scripts/run_with_free_data.py --source yahoo --pack market-data \
-     --script skills/ftd-detector/scripts/ftd_detector.py -- --output-dir reports/
+     --script skills/ftd-detector/scripts/ftd_detector.py
    ```
-   Everything after `--` is passed to the target script unchanged.
+   Add `--` followed by the target script's own options (for example its output directory); everything after `--` is passed to the target script unchanged.
 5. Read the `[free-data-bridge]` lines at the end of stderr. They list which data was served, which endpoints had no free equivalent, and which symbols could not be found. State any gaps in the final report.
 
 ---

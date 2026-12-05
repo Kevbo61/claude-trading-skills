@@ -184,6 +184,18 @@ class SmokeContract:
 # substring (the fixture expectation). Wave 2 (see PENDING_SMOKE_CONTRACTS)
 # adds the remaining third-party skills and richer fixture runs.
 SMOKE_CONTRACTS: dict[str, list[SmokeContract]] = {
+    "free-data-bridge": [
+        SmokeContract(
+            "skills/free-data-bridge/scripts/run_with_free_data.py",
+            ("--help",),
+            expect_out=("usage:", "--source"),
+        ),
+        SmokeContract(
+            "skills/free-data-bridge/scripts/tv_pack.py",
+            ("--help",),
+            expect_out=("usage:", "add-ohlcv"),
+        ),
+    ],
     "breakout-trade-planner": [
         SmokeContract(
             "skills/breakout-trade-planner/scripts/plan_breakout_trades.py",

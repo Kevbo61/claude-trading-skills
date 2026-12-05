@@ -42,9 +42,9 @@ Skills that need fundamentals or earnings data (`canslim-screener`, `earnings-tr
 4. Run the target skill through the bridge:
    ```bash
    python3 skills/free-data-bridge/scripts/run_with_free_data.py --source yahoo --pack market-data \
-     --script skills/ftd-detector/scripts/ftd_detector.py -- --output-dir reports/
+     --script skills/ftd-detector/scripts/ftd_detector.py
    ```
-   Everything after `--` is passed to the target script unchanged.
+   Add `--` followed by the target script's own options (for example its output directory); everything after `--` is passed to the target script unchanged.
 5. Read the `[free-data-bridge]` lines at the end of stderr. They list which data was served, which endpoints had no free equivalent, and which symbols could not be found. State any gaps in the final report.
 
 ## Notes

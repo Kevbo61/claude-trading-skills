@@ -221,79 +221,92 @@ class DataPack:
     def _dispatch(self, version: str, rest: str, q: dict) -> Any:
         head = rest.split("/")[0]
         if version == "stable" and rest.startswith("historical-price-eod/"):
-            kind = rest.split("/", 1)[1]
-            out = []
-            for sym in self._symbols("x", q):
-                for r in self._window(sym, q):
-                    if kind == "light":
-                        out.append(
-                            {
-                                "symbol": sym,
-                                "date": r["date"],
-                                "price": r["close"],
-                                "volume": r["volume"],
-                            }
-                        )
-                    elif kind in ("dividend-adjusted", "non-split-adjusted"):
-                        out.append(
-                            {
-                                "symbol": sym,
-                                "date": r["date"],
-                                "adjOpen": r["open"],
-                                "adjHigh": r["high"],
-                                "adjLow": r["low"],
-                                "adjClose": r.get("adjClose", r["close"]),
-                                "volume": r["volume"],
-                            }
-                        )
-                    elif kind == "full":
-                        out.append({"symbol": sym, "adjClose": r["close"], **r})
-                    else:
-                        return None
-            return out
+            return self._stable_history(rest.split("/", 1)[1], q)
         if version == "api/v3" and head in ("historical-price-full", "historical-price"):
-            hist = []
-            for sym in self._symbols(rest, q):
-                rows = [{"adjClose": r["close"], **r} for r in self._window(sym, q)]
-                if rows:
-                    hist.append({"symbol": sym, "historical": rows})
-            if len(hist) == 1:
-                return hist[0]
-            return {"historicalStockList": hist} if hist else {}
-        if head in ("quote", "quote-short", "batch-quote"):
-            return [qt for qt in (self.quote(s) for s in self._symbols(rest, q)) if qt]
-        if head == "economic-calendar" or head == "economic_calendar":
-            rows = self._json("econ_calendar.json")
-            if rows is None:
-                return None
-            frm, to = q.get("from", "0000"), q.get("to", "9999") + " 99"
-            return [r for r in rows if frm <= r["date"] <= to]
-        if head in ("company-screener", "stock-screener", "stock_screener"):
-            uni = self._json("universe.json")
-            if uni is None:
-                return None
-            rows = uni["rows"]
-            pmin, vmin = q.get("priceMoreThan"), q.get("volumeMoreThan")
-            if pmin:
-                rows = [r for r in rows if (r.get("price") or 0) > float(pmin)]
-            if vmin:
-                rows = [r for r in rows if (r.get("volume") or 0) > float(vmin)]
-            if q.get("limit"):
-                rows = rows[: int(q["limit"])]
-            return rows
-        if head in ("profile", "profile-bulk") and self.source is not None:
-            out = []
-            for sym in self._symbols(rest, q):
-                prof = self._profile(sym)
-                if prof:
-                    out.append(prof)
-            return out
-        if head in ("sp500-constituent", "sp500_constituent"):
-            uni = self._json("universe.json")
-            if not uni or not uni.get("is_sp500"):
-                return None
-            return [{"symbol": r["symbol"], "name": r["companyName"]} for r in uni["rows"]]
+            return self._v3_history(rest, q)
+        handler = {
+            "quote": self._quotes,
+            "quote-short": self._quotes,
+            "batch-quote": self._quotes,
+            "economic-calendar": self._econ,
+            "economic_calendar": self._econ,
+            "company-screener": self._screener,
+            "stock-screener": self._screener,
+            "stock_screener": self._screener,
+            "profile": self._profiles,
+            "profile-bulk": self._profiles,
+            "sp500-constituent": self._sp500,
+            "sp500_constituent": self._sp500,
+        }.get(head)
+        return handler(rest, q) if handler else None
+
+    @staticmethod
+    def _shape_bar(kind: str, sym: str, r: dict) -> dict | None:
+        if kind == "light":
+            return {"symbol": sym, "date": r["date"], "price": r["close"], "volume": r["volume"]}
+        if kind in ("dividend-adjusted", "non-split-adjusted"):
+            return {
+                "symbol": sym,
+                "date": r["date"],
+                "adjOpen": r["open"],
+                "adjHigh": r["high"],
+                "adjLow": r["low"],
+                "adjClose": r.get("adjClose", r["close"]),
+                "volume": r["volume"],
+            }
+        if kind == "full":
+            return {"symbol": sym, "adjClose": r["close"], **r}
         return None
+
+    def _stable_history(self, kind: str, q: dict) -> list | None:
+        if kind not in ("light", "full", "dividend-adjusted", "non-split-adjusted"):
+            return None
+        return [
+            self._shape_bar(kind, sym, r)
+            for sym in self._symbols("x", q)
+            for r in self._window(sym, q)
+        ]
+
+    def _v3_history(self, rest: str, q: dict) -> dict:
+        hist = []
+        for sym in self._symbols(rest, q):
+            rows = [{"adjClose": r["close"], **r} for r in self._window(sym, q)]
+            if rows:
+                hist.append({"symbol": sym, "historical": rows})
+        if len(hist) == 1:
+            return hist[0]
+        return {"historicalStockList": hist} if hist else {}
+
+    def _quotes(self, rest: str, q: dict) -> list:
+        return [qt for qt in (self.quote(s) for s in self._symbols(rest, q)) if qt]
+
+    def _econ(self, _rest: str, q: dict) -> list | None:
+        rows = self._json("econ_calendar.json")
+        if rows is None:
+            return None
+        frm, to = q.get("from", "0000"), q.get("to", "9999") + " 99"
+        return [r for r in rows if frm <= r["date"] <= to]
+
+    def _screener(self, _rest: str, q: dict) -> list | None:
+        uni = self._json("universe.json")
+        if uni is None:
+            return None
+        rows = uni["rows"]
+        for param, field in (("priceMoreThan", "price"), ("volumeMoreThan", "volume")):
+            if q.get(param):
+                rows = [r for r in rows if (r.get(field) or 0) > float(q[param])]
+        return rows[: int(q["limit"])] if q.get("limit") else rows
+
+    def _profiles(self, rest: str, q: dict) -> list | None:
+        if self.source is None:
+            return None
+        return [p for p in (self._profile(s) for s in self._symbols(rest, q)) if p]
+
+    def _sp500(self, _rest: str, _q: dict) -> list | None:
+        uni = self._json("universe.json")
+        if not uni or not uni.get("is_sp500"):
+            return None
+        return [{"symbol": r["symbol"], "name": r["companyName"]} for r in uni["rows"]]
 
     def summary(self) -> str:
         lines = [
