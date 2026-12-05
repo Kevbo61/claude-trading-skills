@@ -4,7 +4,7 @@
 Claude fetches data with the TradingView connector (get_ohlcv,
 get_economic_calendar, run_screener), saves each raw JSON response to a file,
 and this script converts it into the FMP-shaped files that
-``run_with_tv_data.py`` serves to FMP-based skills.
+``run_with_free_data.py`` serves to FMP-based skills.
 
 Pack layout::
 

@@ -10,7 +10,7 @@ permalink: /ja/skill-catalog/
 # スキル一覧
 {: .no_toc }
 
-全75個のClaude Trading Skillsをカテゴリ別に紹介します。各スキルのAPI要件バッジで、利用に必要な外部サービスをすぐに確認できます。
+全76個のClaude Trading Skillsをカテゴリ別に紹介します。各スキルのAPI要件バッジで、利用に必要な外部サービスをすぐに確認できます。
 {: .fs-6 .fw-300 }
 
 > 検索は英語スキル名（"CANSLIM", "VCP", "FinViz"等）での検索を推奨します。日本語の部分一致検索は制限があります。
@@ -71,6 +71,7 @@ permalink: /ja/skill-catalog/
 | `exit-manager` | `standalone` | Evaluates user-supplied long positions without broker execution or workflow handoffs. |
 | `exposure-coach` | `workflow_step` | — |
 | `finviz-screener` | `standalone` | Builds a screener URL directly from a user's standalone screening request. |
+| `free-data-bridge` | `standalone` | Runs other FMP-based skills unchanged on free Yahoo Finance and TradingView data. |
 | `ftd-detector` | `standalone` | Runs an independent follow-through-day assessment when requested. |
 | `futures-position-sizer` | `workflow_step` | — |
 | `fxmacrodata-calendar` | `standalone` | Fetches official macro calendar data directly for event-risk planning. |
@@ -238,6 +239,7 @@ permalink: /ja/skill-catalog/
 | スキル | 説明 | API要件 |
 |--------|------|---------|
 | **Data Quality Checker** | マーケット分析ドキュメントの価格スケール、日付曜日、配分合計、単位の不整合を検証 | <span class="badge badge-free">API不要</span> |
+| **Free Data Bridge** | FMPを使う価格系スキル（FTD、VCP、Market Top、Stockbee）を、有料FMPキーの代わりに無料のYahoo FinanceとTradingViewデータで実行。ファンダメンタルズと決算データは対象外 | <span class="badge badge-free">API不要</span> |
 | **Dual Axis Skill Reviewer** | デュアルアクシス方式でスキル品質をレビュー。決定論的オートスコアリング + オプションLLMレビュー | <span class="badge badge-free">API不要</span> |
 | **Skill Designer** | 構造化されたアイデア仕様からClaudeスキルを設計。SKILL.md、references、scripts、testsを含む完全なスキルディレクトリを生成 | <span class="badge badge-free">API不要</span> |
 | **Skill Idea Miner** | Claude Codeセッションログからスキルアイデア候補を抽出・スコアリング・バックログ化 | <span class="badge badge-free">API不要</span> |
@@ -379,5 +381,6 @@ permalink: /ja/skill-catalog/
 | Value Dividend Screener | 必須 | 推奨 | - |
 | VCP Screener | 必須 | - | - |
 | Weekly Performance Digest | - | - | - |
+| Free Data Bridge | - | - | - |
 
 「-」は不要を意味します。「必須」はそのプロバイダーなしでは実行できないこと、「推奨」は代替手段があるものの優先される経路であること、「任意」は機能強化にのみ使用することを意味します。

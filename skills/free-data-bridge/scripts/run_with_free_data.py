@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Run an FMP-based skill script on TradingView data instead of the FMP API.
+"""Run an FMP-based skill script on free data instead of the paid FMP API.
 
 The skill's own script runs unchanged. Every HTTP request to
-financialmodelingprep.com is answered from a local data pack built with
-``tv_pack.py``; any other HTTP request is blocked. Endpoints the pack cannot
-answer (fundamentals, earnings, 13F, COT, profiles) get an HTTP 404, which the
-FMP clients treat as "no data", and are listed in a summary on stderr.
+financialmodelingprep.com is answered from a local data pack. With
+``--source yahoo`` any price history the pack lacks (or holds stale) is
+downloaded from Yahoo Finance and saved into the pack. Endpoints with no free
+equivalent (fundamentals, earnings, 13F, COT) get an HTTP 404, which the FMP
+clients treat as "no data", and are listed in a summary on stderr. Other HTTP
+requests made with ``requests`` are blocked.
 
 Usage::
 
-    run_with_tv_data.py --pack tv-data --script skills/ftd-detector/scripts/ftd_detector.py \
-        -- --output-dir reports/
+    run_with_free_data.py --source yahoo --pack market-data \
+        --script skills/ftd-detector/scripts/ftd_detector.py -- --output-dir reports/
 """
 
 from __future__ import annotations
@@ -26,8 +28,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from yahoo_source import is_stale as _is_stale  # noqa: E402
+
 FMP_HOST = "financialmodelingprep.com"
-PLACEHOLDER_KEY = "tradingview-data-bridge"
+PLACEHOLDER_KEY = "free-data-bridge"
 
 
 class FakeResponse:
@@ -68,8 +73,9 @@ class FakeResponse:
 class DataPack:
     """Answers FMP endpoints from a pack directory."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, source: Any = None):
         self.root = root
+        self.source = source
         self.served: dict[str, int] = {}
         self.missing: dict[str, int] = {}
         self.unknown_symbols: set[str] = set()
@@ -87,10 +93,45 @@ class DataPack:
                 if f.exists():
                     found = json.loads(f.read_text(encoding="utf-8"))["bars"]
                     break
+            if self.source is not None and _is_stale(found):
+                found = self._download(key) or found
             self._bars[key] = found
             if found is None:
                 self.unknown_symbols.add(key)
         return self._bars[key]
+
+    def _download(self, key: str) -> list[dict] | None:
+        """Fetch from the source; batch the whole universe on the first miss."""
+        wanted = [key]
+        uni = self._json("universe.json")
+        if uni and not getattr(self, "_universe_prefetched", False):
+            self._universe_prefetched = True
+            names = [r["symbol"] for r in uni["rows"]]
+            if key in names:
+                wanted = [n for n in names if _is_stale(self._cached(n))] or [key]
+        fetched = self.source.fetch_bars(wanted)
+        (self.root / "prices").mkdir(parents=True, exist_ok=True)
+        for sym, bars in fetched.items():
+            (self.root / "prices" / f"{sym}.json").write_text(
+                json.dumps({"symbol": sym, "source": "yahoo", "bars": bars}), encoding="utf-8"
+            )
+            if sym != key:
+                self._bars[sym] = bars
+        return fetched.get(key)
+
+    def _profile(self, symbol: str) -> dict | None:
+        f = self.root / "profiles" / f"{symbol.upper()}.json"
+        if f.exists():
+            return json.loads(f.read_text(encoding="utf-8"))
+        prof = self.source.profile(symbol.upper())
+        if prof:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(prof), encoding="utf-8")
+        return prof
+
+    def _cached(self, symbol: str) -> list[dict] | None:
+        f = self.root / "prices" / f"{symbol}.json"
+        return json.loads(f.read_text(encoding="utf-8"))["bars"] if f.exists() else None
 
     def _window(self, symbol: str, params: dict) -> list[dict]:
         rows = self.bars(symbol) or []
@@ -201,19 +242,19 @@ class DataPack:
                                 "adjOpen": r["open"],
                                 "adjHigh": r["high"],
                                 "adjLow": r["low"],
-                                "adjClose": r["close"],
+                                "adjClose": r.get("adjClose", r["close"]),
                                 "volume": r["volume"],
                             }
                         )
                     elif kind == "full":
-                        out.append({"symbol": sym, **r, "adjClose": r["close"]})
+                        out.append({"symbol": sym, "adjClose": r["close"], **r})
                     else:
                         return None
             return out
         if version == "api/v3" and head in ("historical-price-full", "historical-price"):
             hist = []
             for sym in self._symbols(rest, q):
-                rows = [{**r, "adjClose": r["close"]} for r in self._window(sym, q)]
+                rows = [{"adjClose": r["close"], **r} for r in self._window(sym, q)]
                 if rows:
                     hist.append({"symbol": sym, "historical": rows})
             if len(hist) == 1:
@@ -240,6 +281,13 @@ class DataPack:
             if q.get("limit"):
                 rows = rows[: int(q["limit"])]
             return rows
+        if head in ("profile", "profile-bulk") and self.source is not None:
+            out = []
+            for sym in self._symbols(rest, q):
+                prof = self._profile(sym)
+                if prof:
+                    out.append(prof)
+            return out
         if head in ("sp500-constituent", "sp500_constituent"):
             uni = self._json("universe.json")
             if not uni or not uni.get("is_sp500"):
@@ -250,25 +298,27 @@ class DataPack:
     def summary(self) -> str:
         lines = [
             "",
-            "[tradingview-data-bridge] data served from pack: "
+            "[free-data-bridge] data served from pack: "
             + (", ".join(f"{k} x{v}" for k, v in sorted(self.served.items())) or "none"),
         ]
         if self.missing:
             lines.append(
-                "[tradingview-data-bridge] NOT available from TradingView (skill saw 'no data'): "
+                "[free-data-bridge] NOT available from free data (skill saw 'no data'): "
                 + ", ".join(f"{k} x{v}" for k, v in sorted(self.missing.items()))
             )
         if self.unknown_symbols:
             lines.append(
-                "[tradingview-data-bridge] symbols missing from the pack: "
+                "[free-data-bridge] symbols missing from the pack: "
                 + ", ".join(sorted(self.unknown_symbols))
             )
         return "\n".join(lines)
 
 
 def install(pack: DataPack) -> None:
-    """Route requests' HTTP calls to the pack; block every non-FMP request."""
+    """Route requests' HTTP calls to the pack; block other hosts except Yahoo."""
     import requests
+
+    real_request = requests.sessions.Session.request
 
     def fake_request(
         self_or_method: Any, method_or_url: Any = None, url: Any = None, **kwargs: Any
@@ -278,8 +328,12 @@ def install(pack: DataPack) -> None:
             method, url = self_or_method, method_or_url
         else:
             method = method_or_url
+        host = urlsplit(str(url)).hostname or ""
+        if pack.source is not None and (host == "yahoo.com" or host.endswith(".yahoo.com")):
+            with requests.Session() as session:
+                return real_request(session, method, url, **kwargs)
         if FMP_HOST not in str(url):
-            raise RuntimeError(f"tradingview-data-bridge blocks non-FMP HTTP request: {url}")
+            raise RuntimeError(f"free-data-bridge blocks non-FMP HTTP request: {url}")
         if str(method).upper() != "GET":
             return FakeResponse(405, {"Error Message": "read-only"}, str(url))
         return pack.route(str(url), kwargs.get("params") or {})
@@ -297,23 +351,37 @@ def main(argv: list[str] | None = None) -> int:
     if "--" in argv:
         i = argv.index("--")
         argv, passthrough = argv[:i], argv[i + 1 :]
-    p = argparse.ArgumentParser(
-        description="Run an FMP-based skill script on a TradingView data pack."
-    )
-    p.add_argument("--pack", default="tv-data", help="Data pack directory built with tv_pack.py")
+    p = argparse.ArgumentParser(description="Run an FMP-based skill script on free data.")
+    p.add_argument("--pack", default="market-data", help="Data pack directory (cache)")
     p.add_argument("--script", required=True, help="Path to the skill's Python script")
+    p.add_argument(
+        "--source",
+        choices=("pack", "yahoo"),
+        default="pack",
+        help="pack: only what the pack holds; yahoo: download missing or stale prices",
+    )
+    p.add_argument("--history-years", type=int, default=3, help="Years of history to download")
     args = p.parse_args(argv)
 
     pack_dir, script = Path(args.pack).resolve(), Path(args.script).resolve()
-    if not (pack_dir / "prices").is_dir() and not (pack_dir / "econ_calendar.json").exists():
-        print(f"ERROR: {pack_dir} is not a data pack (run tv_pack.py first)", file=sys.stderr)
+    source = None
+    if args.source == "yahoo":
+        from yahoo_source import YahooSource
+
+        source = YahooSource(years=args.history_years)
+        pack_dir.mkdir(parents=True, exist_ok=True)
+    elif not (pack_dir / "prices").is_dir() and not (pack_dir / "econ_calendar.json").exists():
+        print(
+            f"ERROR: {pack_dir} is not a data pack; build one with tv_pack.py or use --source yahoo",
+            file=sys.stderr,
+        )
         return 2
     if not script.is_file():
         print(f"ERROR: script not found: {script}", file=sys.stderr)
         return 2
 
     os.environ.setdefault("FMP_API_KEY", PLACEHOLDER_KEY)
-    pack = DataPack(pack_dir)
+    pack = DataPack(pack_dir, source)
     install(pack)
     atexit.register(lambda: print(pack.summary(), file=sys.stderr))
     sys.argv = [str(script), *passthrough]

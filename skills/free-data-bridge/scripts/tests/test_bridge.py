@@ -1,4 +1,4 @@
-"""Tests for tv_pack.py and run_with_tv_data.py (fictional data, no network)."""
+"""Tests for tv_pack.py and run_with_free_data.py (fictional data, no network)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-import run_with_tv_data as runner
+import run_with_free_data as runner
 import tv_pack
 
 # 2026-12-03 and 2026-12-04 regular-session opens (14:30 UTC).
