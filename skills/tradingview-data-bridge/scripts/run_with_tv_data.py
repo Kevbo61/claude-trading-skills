@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Run an FMP-based skill script on TradingView data instead of the FMP API.
+
+The skill's own script runs unchanged. Every HTTP request to
+financialmodelingprep.com is answered from a local data pack built with
+``tv_pack.py``; any other HTTP request is blocked. Endpoints the pack cannot
+answer (fundamentals, earnings, 13F, COT, profiles) get an HTTP 404, which the
+FMP clients treat as "no data", and are listed in a summary on stderr.
+
+Usage::
+
+    run_with_tv_data.py --pack tv-data --script skills/ftd-detector/scripts/ftd_detector.py \
+        -- --output-dir reports/
+"""
+
+from __future__ import annotations
+
+import argparse
+import atexit
+import json
+import os
+import runpy
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+FMP_HOST = "financialmodelingprep.com"
+PLACEHOLDER_KEY = "tradingview-data-bridge"
+
+
+class FakeResponse:
+    """Minimal stand-in for requests.Response."""
+
+    def __init__(self, status_code: int, payload: Any, url: str):
+        self.status_code = status_code
+        self._payload = payload
+        self.url = url
+        self.text = json.dumps(payload)
+        self.content = self.text.encode()
+        self.headers = {"Content-Type": "application/json"}
+        self.ok = status_code < 400
+        self.reason = "OK" if self.ok else "Not Found"
+        self.encoding = "utf-8"
+
+    def json(self, **_kw: Any) -> Any:
+        return json.loads(self.text)
+
+    def raise_for_status(self) -> None:
+        if not self.ok:
+            import requests
+
+            raise requests.exceptions.HTTPError(
+                f"{self.status_code} {self.reason}: {self.url}", response=self
+            )
+
+    def close(self) -> None:
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a: Any) -> None:
+        pass
+
+
+class DataPack:
+    """Answers FMP endpoints from a pack directory."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.served: dict[str, int] = {}
+        self.missing: dict[str, int] = {}
+        self.unknown_symbols: set[str] = set()
+        self._bars: dict[str, list[dict] | None] = {}
+
+    # ---------- data access ----------
+    def bars(self, symbol: str) -> list[dict] | None:
+        """Bars oldest first, or None when the pack has no file for the symbol."""
+        key = symbol.strip().upper()
+        if key not in self._bars:
+            candidates = {key, key.replace(".", "-"), key.replace("-", ".")}
+            found = None
+            for c in candidates:
+                f = self.root / "prices" / f"{c}.json"
+                if f.exists():
+                    found = json.loads(f.read_text(encoding="utf-8"))["bars"]
+                    break
+            self._bars[key] = found
+            if found is None:
+                self.unknown_symbols.add(key)
+        return self._bars[key]
+
+    def _window(self, symbol: str, params: dict) -> list[dict]:
+        rows = self.bars(symbol) or []
+        frm, to = params.get("from"), params.get("to")
+        if frm:
+            rows = [r for r in rows if r["date"] >= frm]
+        if to:
+            rows = [r for r in rows if r["date"] <= to]
+        rows = list(reversed(rows))  # FMP returns most recent first
+        ts = params.get("timeseries")
+        if ts:
+            rows = rows[: int(ts)]
+        return rows
+
+    def quote(self, symbol: str) -> dict | None:
+        bars = self.bars(symbol)
+        if not bars:
+            return None
+        last = bars[-1]
+        prev = bars[-2]["close"] if len(bars) > 1 else last["open"]
+        year = bars[-252:]
+        closes = [b["close"] for b in bars]
+        vols = [b["volume"] for b in bars[-50:]]
+
+        def sma(n: int) -> float | None:
+            return round(sum(closes[-n:]) / n, 4) if len(closes) >= n else None
+
+        return {
+            "symbol": symbol.upper(),
+            "name": symbol.upper(),
+            "price": last["close"],
+            "open": last["open"],
+            "dayHigh": last["high"],
+            "dayLow": last["low"],
+            "previousClose": prev,
+            "change": round(last["close"] - prev, 4),
+            "changesPercentage": round((last["close"] / prev - 1) * 100, 4) if prev else 0.0,
+            "changePercentage": round((last["close"] / prev - 1) * 100, 4) if prev else 0.0,
+            "volume": last["volume"],
+            "avgVolume": round(sum(vols) / len(vols)) if vols else 0,
+            "yearHigh": max(b["high"] for b in year),
+            "yearLow": min(b["low"] for b in year),
+            "priceAvg50": sma(50),
+            "priceAvg200": sma(200),
+            "timestamp": int(
+                datetime.fromisoformat(last["date"]).replace(tzinfo=timezone.utc).timestamp()
+            ),
+            "asOfDate": last["date"],
+        }
+
+    def _json(self, name: str) -> Any:
+        f = self.root / name
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+    # ---------- routing ----------
+    def route(self, url: str, params: dict) -> FakeResponse:
+        parts = urlsplit(url)
+        q = dict(parse_qsl(parts.query))
+        q.update({k: str(v) for k, v in (params or {}).items() if v is not None})
+        q.pop("apikey", None)
+        path = unquote(parts.path).strip("/")
+        for prefix in ("stable/", "api/v3/", "api/v4/"):
+            if path.startswith(prefix):
+                version, rest = prefix.rstrip("/"), path[len(prefix) :]
+                break
+        else:
+            return self._miss(path, url)
+        payload = self._dispatch(version, rest, q)
+        if payload is None:
+            return self._miss(f"{version}/{rest.split('/')[0]}", url)
+        self.served[f"{version}/{rest.split('/')[0]}"] = (
+            self.served.get(f"{version}/{rest.split('/')[0]}", 0) + 1
+        )
+        return FakeResponse(200, payload, url)
+
+    def _miss(self, endpoint: str, url: str) -> FakeResponse:
+        self.missing[endpoint] = self.missing.get(endpoint, 0) + 1
+        return FakeResponse(
+            404, {"Error Message": f"'{endpoint}' is not available from TradingView data"}, url
+        )
+
+    def _symbols(self, rest: str, q: dict) -> list[str]:
+        tail = rest.split("/", 1)[1] if "/" in rest else ""
+        raw = q.get("symbol") or q.get("symbols") or tail
+        return [s for s in raw.split(",") if s]
+
+    def _dispatch(self, version: str, rest: str, q: dict) -> Any:
+        head = rest.split("/")[0]
+        if version == "stable" and rest.startswith("historical-price-eod/"):
+            kind = rest.split("/", 1)[1]
+            out = []
+            for sym in self._symbols("x", q):
+                for r in self._window(sym, q):
+                    if kind == "light":
+                        out.append(
+                            {
+                                "symbol": sym,
+                                "date": r["date"],
+                                "price": r["close"],
+                                "volume": r["volume"],
+                            }
+                        )
+                    elif kind in ("dividend-adjusted", "non-split-adjusted"):
+                        out.append(
+                            {
+                                "symbol": sym,
+                                "date": r["date"],
+                                "adjOpen": r["open"],
+                                "adjHigh": r["high"],
+                                "adjLow": r["low"],
+                                "adjClose": r["close"],
+                                "volume": r["volume"],
+                            }
+                        )
+                    elif kind == "full":
+                        out.append({"symbol": sym, **r, "adjClose": r["close"]})
+                    else:
+                        return None
+            return out
+        if version == "api/v3" and head in ("historical-price-full", "historical-price"):
+            hist = []
+            for sym in self._symbols(rest, q):
+                rows = [{**r, "adjClose": r["close"]} for r in self._window(sym, q)]
+                if rows:
+                    hist.append({"symbol": sym, "historical": rows})
+            if len(hist) == 1:
+                return hist[0]
+            return {"historicalStockList": hist} if hist else {}
+        if head in ("quote", "quote-short", "batch-quote"):
+            return [qt for qt in (self.quote(s) for s in self._symbols(rest, q)) if qt]
+        if head == "economic-calendar" or head == "economic_calendar":
+            rows = self._json("econ_calendar.json")
+            if rows is None:
+                return None
+            frm, to = q.get("from", "0000"), q.get("to", "9999") + " 99"
+            return [r for r in rows if frm <= r["date"] <= to]
+        if head in ("company-screener", "stock-screener", "stock_screener"):
+            uni = self._json("universe.json")
+            if uni is None:
+                return None
+            rows = uni["rows"]
+            pmin, vmin = q.get("priceMoreThan"), q.get("volumeMoreThan")
+            if pmin:
+                rows = [r for r in rows if (r.get("price") or 0) > float(pmin)]
+            if vmin:
+                rows = [r for r in rows if (r.get("volume") or 0) > float(vmin)]
+            if q.get("limit"):
+                rows = rows[: int(q["limit"])]
+            return rows
+        if head in ("sp500-constituent", "sp500_constituent"):
+            uni = self._json("universe.json")
+            if not uni or not uni.get("is_sp500"):
+                return None
+            return [{"symbol": r["symbol"], "name": r["companyName"]} for r in uni["rows"]]
+        return None
+
+    def summary(self) -> str:
+        lines = [
+            "",
+            "[tradingview-data-bridge] data served from pack: "
+            + (", ".join(f"{k} x{v}" for k, v in sorted(self.served.items())) or "none"),
+        ]
+        if self.missing:
+            lines.append(
+                "[tradingview-data-bridge] NOT available from TradingView (skill saw 'no data'): "
+                + ", ".join(f"{k} x{v}" for k, v in sorted(self.missing.items()))
+            )
+        if self.unknown_symbols:
+            lines.append(
+                "[tradingview-data-bridge] symbols missing from the pack: "
+                + ", ".join(sorted(self.unknown_symbols))
+            )
+        return "\n".join(lines)
+
+
+def install(pack: DataPack) -> None:
+    """Route requests' HTTP calls to the pack; block every non-FMP request."""
+    import requests
+
+    def fake_request(
+        self_or_method: Any, method_or_url: Any = None, url: Any = None, **kwargs: Any
+    ):
+        # Session.request(self, method, url, ...) and requests.request(method, url, ...)
+        if url is None:
+            method, url = self_or_method, method_or_url
+        else:
+            method = method_or_url
+        if FMP_HOST not in str(url):
+            raise RuntimeError(f"tradingview-data-bridge blocks non-FMP HTTP request: {url}")
+        if str(method).upper() != "GET":
+            return FakeResponse(405, {"Error Message": "read-only"}, str(url))
+        return pack.route(str(url), kwargs.get("params") or {})
+
+    requests.sessions.Session.request = fake_request  # type: ignore[assignment]
+    requests.request = lambda method, url, **kw: fake_request(method, url, **kw)  # type: ignore[assignment]
+    requests.get = lambda url, params=None, **kw: fake_request("GET", url, params=params, **kw)  # type: ignore[assignment]
+    requests.api.request = requests.request  # type: ignore[attr-defined]
+    requests.api.get = requests.get  # type: ignore[attr-defined]
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    passthrough: list[str] = []
+    if "--" in argv:
+        i = argv.index("--")
+        argv, passthrough = argv[:i], argv[i + 1 :]
+    p = argparse.ArgumentParser(
+        description="Run an FMP-based skill script on a TradingView data pack."
+    )
+    p.add_argument("--pack", default="tv-data", help="Data pack directory built with tv_pack.py")
+    p.add_argument("--script", required=True, help="Path to the skill's Python script")
+    args = p.parse_args(argv)
+
+    pack_dir, script = Path(args.pack).resolve(), Path(args.script).resolve()
+    if not (pack_dir / "prices").is_dir() and not (pack_dir / "econ_calendar.json").exists():
+        print(f"ERROR: {pack_dir} is not a data pack (run tv_pack.py first)", file=sys.stderr)
+        return 2
+    if not script.is_file():
+        print(f"ERROR: script not found: {script}", file=sys.stderr)
+        return 2
+
+    os.environ.setdefault("FMP_API_KEY", PLACEHOLDER_KEY)
+    pack = DataPack(pack_dir)
+    install(pack)
+    atexit.register(lambda: print(pack.summary(), file=sys.stderr))
+    sys.argv = [str(script), *passthrough]
+    sys.path.insert(0, str(script.parent))
+    runpy.run_path(str(script), run_name="__main__")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
