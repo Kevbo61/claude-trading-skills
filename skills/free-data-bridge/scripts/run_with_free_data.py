@@ -110,11 +110,18 @@ class DataPack:
             if key in names:
                 wanted = [n for n in names if _is_stale(self._cached(n))] or [key]
         fetched = self.source.fetch_bars(wanted)
+        source_of = getattr(self.source, "source_of", None)
         (self.root / "prices").mkdir(parents=True, exist_ok=True)
         for sym, bars in fetched.items():
             (self.root / "prices" / f"{sym}.json").write_text(
                 json.dumps(
-                    {"symbol": sym, "source": getattr(self.source, "name", "unknown"), "bars": bars}
+                    {
+                        "symbol": sym,
+                        "source": source_of(sym)
+                        if source_of
+                        else getattr(self.source, "name", "unknown"),
+                        "bars": bars,
+                    }
                 ),
                 encoding="utf-8",
             )

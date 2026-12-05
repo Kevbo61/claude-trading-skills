@@ -72,7 +72,7 @@ def test_bars_sorted_and_typed() -> None:
 
 
 def test_fetch_uses_barcharts_and_falls_back(tmp_path: Path) -> None:
-    tool, fb = FakeTool(fail={"%24COMPQ"}), FakeFallback()
+    tool, fb = FakeTool(fail={"%24COMPX"}), FakeFallback()
     src = tss.TradeStationSource(years=1, fallback=fb, tool=tool)
     out = src.fetch_bars(["^GSPC", "^IXIC"])
     assert out["^GSPC"][-1]["close"] == 2.5
@@ -80,6 +80,31 @@ def test_fetch_uses_barcharts_and_falls_back(tmp_path: Path) -> None:
     assert fb.calls == [["^IXIC"]]
     assert all(p.startswith("/marketdata/barcharts/") for p, _ in tool.paths)
     assert tool.paths[0][1] == {"interval": 1, "unit": "Daily", "barsback": 252}
+    assert src.source_of("^GSPC") == "tradestation"
+    assert src.source_of("^IXIC") == "yahoo"
+
+
+def test_default_index_symbols_match_tradestation() -> None:
+    # Live check 2026-12-05: TradeStation rejected $COMPQ; it lists the Nasdaq Composite as $COMPX.
+    assert tss.ts_symbol("^IXIC") == "$COMPX"
+    assert tss.ts_symbol("^RUT") == "$RUT"
+
+
+def test_pack_labels_fallback_source(tmp_path: Path) -> None:
+    import json
+
+    import run_with_free_data as runner
+
+    src = tss.TradeStationSource(years=1, fallback=FakeFallback(), tool=FakeTool(fail={"%24COMPX"}))
+    pack = runner.DataPack(tmp_path, source=src)
+    pack.bars("^GSPC")
+    pack.bars("^IXIC")
+
+    def label(sym: str) -> str:
+        return json.loads((tmp_path / "prices" / f"{sym}.json").read_text())["source"]
+
+    assert label("^GSPC") == "tradestation"
+    assert label("^IXIC") == "yahoo"
 
 
 def test_refuses_non_market_data_paths() -> None:

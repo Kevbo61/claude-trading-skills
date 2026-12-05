@@ -23,14 +23,15 @@ from typing import Any
 READ_ONLY_PREFIX = "/marketdata/barcharts/"
 
 # FMP index symbols -> TradeStation symbols. Override or extend with
-# TRADESTATION_SYMBOL_MAP="^IXIC=$COMPQ,^DJI=$INDU".
+# TRADESTATION_SYMBOL_MAP="^IXIC=$COMPX,^DJI=$INDU". ($COMPQ is refused as an invalid
+# symbol; TradeStation lists the Nasdaq Composite as $COMPX and the Russell 2000 as $RUT.)
 INDEX_MAP = {
     "^GSPC": "$SPX.X",
     "^VIX": "$VIX.X",
     "^NDX": "$NDX.X",
-    "^IXIC": "$COMPQ",
+    "^IXIC": "$COMPX",
     "^DJI": "$INDU",
-    "^RUT": "$RUT.X",
+    "^RUT": "$RUT",
 }
 
 
@@ -169,6 +170,12 @@ class TradeStationSource:
                 file=sys.stderr,
             )
         return out
+
+    def source_of(self, symbol: str) -> str:
+        """Which source actually served a symbol's bars (for the pack's label)."""
+        if symbol in self.fell_back and self.fallback is not None:
+            return getattr(self.fallback, "name", "fallback")
+        return self.name
 
     def profile(self, symbol: str) -> dict | None:
         return self.fallback.profile(symbol) if self.fallback is not None else None
